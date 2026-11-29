@@ -58,8 +58,8 @@ export default function DashboardPage() {
   return (
     <div>
       <PageHeader
-        title={`Akwaaba, ${actor.fullName.split(" ")[0]}`}
-        description={`${roleLabel} · ${state.school.name} · ${kampalaDate()}`}
+        title={`Welcome back, ${actor.fullName.split(" ")[0]}`}
+        description={`${roleLabel} · ${state.school.name} · ${new Date(`${kampalaDate()}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`}
       >
         {quickActions.slice(0, 2).map((action) => (
           <LinkButton key={action.href} href={action.href} variant="outline" size="sm">

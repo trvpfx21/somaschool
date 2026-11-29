@@ -101,6 +101,13 @@ export default function ExamsPage() {
       .sort((a, b) => a.lastName.localeCompare(b.lastName));
   }, [state, reportFor]);
 
+  // Must run before the loading return: a hook after an early return changes
+  // the hook order between the first (no state) and later renders.
+  const academicFindings = useMemo(() => {
+    if (!state) return [];
+    return validateAcademicRecords(state);
+  }, [state]);
+
   const gradeScale = state?.gradingScales[0];
 
   if (!state) {
@@ -111,11 +118,6 @@ export default function ExamsPage() {
       </div>
     );
   }
-
-  const academicFindings = useMemo(() => {
-    if (!state) return [];
-    return validateAcademicRecords(state);
-  }, [state]);
 
   const schoolLogo = state.school.logoDataUrl ?? "";
   const reportClassName = state.classes.find((item) => item.id === reportFor)?.name ?? "";

@@ -142,6 +142,8 @@ export default function TimetablePage() {
     if (!state) return [];
     return analyzeTimetable(state);
   }, [state]);
+  // Guidance ("no timetable yet") is informational, not a clash to warn about.
+  const timetableProblems = timetableReasoning.filter((finding) => finding.severity !== "info");
 
   const versions = useMemo(
     () => [...(state?.timetableVersions ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
@@ -401,14 +403,14 @@ export default function TimetablePage() {
         ) : null}
       </PageHeader>
 
-      {timetableReasoning.length > 0 && (
+      {timetableProblems.length > 0 && (
         <div className="mb-4 rounded-lg border border-purple-500/30 bg-purple-500/10 p-3.5 text-xs text-purple-800 dark:text-purple-300 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="border-purple-500/40 bg-purple-500/20 text-purple-700 dark:text-purple-300 font-medium">
               Reasoning Engine
             </Badge>
             <span>
-              Detected <strong>{timetableReasoning.length}</strong> timetable & teacher workload issues (clashes, overloads, or capacity limits).
+              Detected <strong>{timetableProblems.length}</strong> timetable & teacher workload issue{timetableProblems.length === 1 ? "" : "s"} (clashes, overloads, or capacity limits).
             </span>
           </div>
           <a href="/reasoning" className="font-semibold underline hover:text-purple-900 dark:hover:text-purple-100">

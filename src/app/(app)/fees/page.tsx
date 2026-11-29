@@ -93,6 +93,9 @@ export default function FeesPage() {
     return validateFinancialRecords(state);
   }, [state]);
 
+  // Informational findings are guidance, not audit alerts to act on.
+  const financialProblems = financialFindings.filter((finding) => finding.severity !== "info");
+
   const queuedPayments = sync.items.filter((item) => item.type === "payment.record").length;
 
   if (!state) {
@@ -145,17 +148,17 @@ export default function FeesPage() {
         )}
       </PageHeader>
 
-      {financialFindings.length > 0 && (
-        <div className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-3">
+      {financialProblems.length > 0 && (
+        <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-medium">
+            <Badge variant="outline" className="border-amber-500/40 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-medium">
               Reasoning Engine
             </Badge>
             <span>
-              Detected <strong>{financialFindings.length}</strong> financial audit alerts (unverified payments, duplicate references, or missing fee structures).
+              Detected <strong>{financialProblems.length}</strong> financial audit alert{financialProblems.length === 1 ? "" : "s"} (unverified payments, duplicate references, or missing fee structures).
             </span>
           </div>
-          <a href="/reasoning" className="font-semibold underline hover:text-emerald-900 dark:hover:text-emerald-100">
+          <a href="/reasoning" className="font-semibold underline hover:text-amber-900 dark:hover:text-amber-100">
             View Details
           </a>
         </div>

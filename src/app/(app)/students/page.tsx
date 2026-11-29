@@ -165,7 +165,9 @@ export default function StudentsPage() {
                       />
                     ) : (
                       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title="No photograph">
-                        <ImageOff className="size-3.5" /> missing
+                        <ImageOff className="size-3.5" aria-hidden />
+                        <span className="sr-only">No photograph</span>
+                        <span aria-hidden>—</span>
                       </span>
                     )}
                   </TableCell>
