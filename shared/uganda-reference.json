@@ -1,0 +1,94 @@
+{
+  "$comment": "Single source of truth for Uganda academic reference data. Both the Next.js app (src/lib/domain/uganda.ts, grading.ts) and the Python API (backend/app/uganda.py) read this file; edit it here and nowhere else.",
+  "source": "Ministry of Education and Sports school calendar 2026; UNEB PLE/UCE/UACE award rules",
+  "terms": [
+    { "name": "Term I", "startMonth": 2, "startDay": 2, "endMonth": 5, "endDay": 18 },
+    { "name": "Term II", "startMonth": 5, "startDay": 25, "endMonth": 8, "endDay": 21 },
+    { "name": "Term III", "startMonth": 9, "startDay": 14, "endMonth": 12, "endDay": 4 }
+  ],
+  "nationalExams": [
+    {
+      "exam": "PLE",
+      "name": "Primary Leaving Examination",
+      "className": "P.7",
+      "awards": "Division 1-4 / U"
+    },
+    {
+      "exam": "UCE",
+      "name": "Uganda Certificate of Education",
+      "className": "S.4",
+      "awards": "Grades A-E"
+    },
+    {
+      "exam": "UACE",
+      "name": "Uganda Advanced Certificate of Education",
+      "className": "S.6",
+      "awards": "Principal passes A-E"
+    }
+  ],
+  "ple": {
+    "bestAggregate": 4,
+    "minAggregate": 4,
+    "maxAggregate": 36,
+    "divisions": [
+      { "division": "1", "label": "Division 1", "maxAggregate": 12 },
+      { "division": "2", "label": "Division 2", "maxAggregate": 23 },
+      { "division": "3", "label": "Division 3", "maxAggregate": 29 },
+      { "division": "4", "label": "Division 4", "maxAggregate": 34 },
+      { "division": "U", "label": "Ungraded", "maxAggregate": null }
+    ]
+  },
+  "gradingPresets": [
+    {
+      "id": "ple",
+      "label": "PLE aggregate (Distinction · Credit · Pass · Fail)",
+      "scaleName": "PLE aggregate",
+      "bands": [
+        { "id": "ple_d", "label": "Distinction", "min": 80, "max": 100, "remark": "Distinction" },
+        { "id": "ple_c", "label": "Credit", "min": 60, "max": 79.99, "remark": "Credit" },
+        { "id": "ple_p", "label": "Pass", "min": 40, "max": 59.99, "remark": "Pass" },
+        { "id": "ple_f", "label": "Fail", "min": 0, "max": 39.99, "remark": "Fail" }
+      ]
+    },
+    {
+      "id": "uce",
+      "label": "UCE / O-Level (A–E, new curriculum)",
+      "scaleName": "UCE letter grades",
+      "bands": [
+        { "id": "uce_a", "label": "A", "min": 80, "max": 100, "remark": "Exceptional achievement" },
+        { "id": "uce_b", "label": "B", "min": 70, "max": 79.99, "remark": "Outstanding performance" },
+        { "id": "uce_c", "label": "C", "min": 60, "max": 69.99, "remark": "Satisfactory performance" },
+        { "id": "uce_d", "label": "D", "min": 50, "max": 59.99, "remark": "Basic achievement" },
+        { "id": "uce_e", "label": "E", "min": 0, "max": 49.99, "remark": "Elementary performance" }
+      ]
+    },
+    {
+      "id": "uace",
+      "label": "UACE / A-Level (A(1) – F(7))",
+      "scaleName": "UACE letter grades",
+      "bands": [
+        { "id": "uace_a", "label": "A(1)", "min": 80, "max": 100, "remark": "Excellent" },
+        { "id": "uace_b", "label": "B(2)", "min": 70, "max": 79.99, "remark": "Very good" },
+        { "id": "uace_c", "label": "C(3)", "min": 60, "max": 69.99, "remark": "Good" },
+        { "id": "uace_d", "label": "D(4)", "min": 50, "max": 59.99, "remark": "Satisfactory" },
+        { "id": "uace_e", "label": "E(5)", "min": 40, "max": 49.99, "remark": "Marginal" },
+        { "id": "uace_o", "label": "O(6)", "min": 30, "max": 39.99, "remark": "Sufficient" },
+        { "id": "uace_f", "label": "F(7)", "min": 0, "max": 29.99, "remark": "Unsatisfactory" }
+      ]
+    }
+  ],
+  "defaultScale": {
+    "name": "School default (configurable)",
+    "bands": [
+      { "id": "d1", "label": "D1", "min": 80, "max": 100, "remark": "Distinction" },
+      { "id": "d2", "label": "D2", "min": 75, "max": 79.99, "remark": "Distinction" },
+      { "id": "c3", "label": "C3", "min": 70, "max": 74.99, "remark": "Credit" },
+      { "id": "c4", "label": "C4", "min": 65, "max": 69.99, "remark": "Credit" },
+      { "id": "c5", "label": "C5", "min": 60, "max": 64.99, "remark": "Credit" },
+      { "id": "c6", "label": "C6", "min": 55, "max": 59.99, "remark": "Credit" },
+      { "id": "p7", "label": "P7", "min": 45, "max": 54.99, "remark": "Pass" },
+      { "id": "p8", "label": "P8", "min": 40, "max": 44.99, "remark": "Pass" },
+      { "id": "f9", "label": "F9", "min": 0, "max": 39.99, "remark": "Fail" }
+    ]
+  }
+}
