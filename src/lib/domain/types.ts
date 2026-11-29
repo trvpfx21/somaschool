@@ -437,7 +437,8 @@ export interface StudentCharge {
   id: string;
   schoolId: string;
   studentId: string;
-  feeStructureId: string;
+  /** Omitted for a one-off charge posted to a single student. */
+  feeStructureId?: string;
   amount: number;
   description: string;
   createdAt: string;

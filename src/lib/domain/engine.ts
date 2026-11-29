@@ -53,6 +53,7 @@ import type {
   MutationResult,
   Payment,
   Period,
+  StudentCharge,
   PhotoAsset,
   ProgressionKind,
   PromotionDecision,
@@ -1030,20 +1031,26 @@ export function applyMutation(
 
   if (type === "fees.structure") {
     if (!canConfigureFees(actor.role)) return deny("Only the bursar can configure fee structures.");
-    state.feeStructures = [
-      ...state.feeStructures.filter((item) => item.id !== p.id),
-      {
-        id: String(p.id ?? createId("fee")),
-        schoolId: actor.schoolId,
-        name: String(p.name),
-        classId: p.classId ? String(p.classId) : undefined,
-        academicYearId: String(p.academicYearId ?? state.school.academicYearId ?? ""),
-        termId: String(p.termId ?? state.school.termId ?? ""),
-        amount: Number(p.amount ?? 0),
-        active: p.active !== false,
-      },
-    ];
-    audit(state, actor, "fees.structure", "fee_structure", String(p.id), null, p);
+    const name = String(p.name ?? "").trim();
+    const amount = Number(p.amount ?? 0);
+    if (!name) return deny("A fee structure needs a name.", "invalid");
+    if (!Number.isFinite(amount) || amount <= 0) return deny("The fee amount must be greater than zero.", "invalid");
+    // The same mutation creates and edits: an existing id is replaced in place,
+    // so changing a fee by class, year or term never leaves a duplicate behind.
+    const id = String(p.id ?? createId("fee"));
+    const existing = state.feeStructures.find((item) => item.id === id);
+    const structure = {
+      id,
+      schoolId: actor.schoolId,
+      name,
+      classId: p.classId ? String(p.classId) : undefined,
+      academicYearId: String(p.academicYearId ?? existing?.academicYearId ?? state.school.academicYearId ?? ""),
+      termId: String(p.termId ?? existing?.termId ?? state.school.termId ?? ""),
+      amount,
+      active: p.active === undefined ? (existing?.active ?? true) : p.active !== false,
+    };
+    state.feeStructures = [...state.feeStructures.filter((item) => item.id !== id), structure];
+    audit(state, actor, "fees.structure", "fee_structure", id, existing ?? null, structure);
     return finish();
   }
 
@@ -1051,11 +1058,21 @@ export function applyMutation(
     if (!canConfigureFees(actor.role)) return deny("Only the bursar can post fee assessments.");
     const structure = state.feeStructures.find((item) => item.id === p.feeStructureId);
     if (!structure) return deny("Fee structure not found.");
+    if (!structure.active) return deny("That fee structure is inactive.", "invalid");
+    // Posting the same structure twice must not bill a student twice.
+    const alreadyCharged = new Set(
+      state.charges.filter((item) => item.feeStructureId === structure.id).map((item) => item.studentId),
+    );
     const targets = state.enrollments.filter((item) => {
       if (!item.isCurrent) return false;
       if (structure.classId && item.classId !== structure.classId) return false;
+      if (structure.academicYearId && item.academicYearId !== structure.academicYearId) return false;
+      if (alreadyCharged.has(item.studentId)) return false;
       return true;
     });
+    if (!targets.length) {
+      return { ok: true, state: current, warning: "Every student in that group is already charged." };
+    }
     for (const enrollment of targets) {
       state.charges = [
         ...state.charges,
@@ -1071,6 +1088,27 @@ export function applyMutation(
       ];
     }
     audit(state, actor, "fees.assess", "fee_structure", structure.id, null, { count: targets.length });
+    return finish();
+  }
+
+  if (type === "fees.charge") {
+    if (!canConfigureFees(actor.role)) return deny("Only the bursar can post fee charges.");
+    const student = state.students.find((item) => item.id === p.studentId);
+    if (!student) return deny("Student not found.", "invalid");
+    const amount = Number(p.amount ?? 0);
+    if (!Number.isFinite(amount) || amount <= 0) return deny("The amount must be greater than zero.", "invalid");
+    const structure = p.feeStructureId ? state.feeStructures.find((item) => item.id === p.feeStructureId) : undefined;
+    const charge: StudentCharge = {
+      id: String(p.id ?? createId("chg")),
+      schoolId: actor.schoolId,
+      studentId: student.id,
+      feeStructureId: structure?.id,
+      amount,
+      description: String(p.description ?? "").trim() || structure?.name || "Fee charge",
+      createdAt: nowIso(),
+    };
+    state.charges = [...state.charges, charge];
+    audit(state, actor, "fees.charge", "student", student.id, null, charge);
     return finish();
   }
 

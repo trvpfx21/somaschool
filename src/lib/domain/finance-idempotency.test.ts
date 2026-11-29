@@ -149,6 +149,7 @@ describe("privileged finance operations", () => {
 
     applyDenied(state, cashier, record(cashier, "fees.structure", { name: "New levy", amount: 1000 }));
     applyDenied(state, cashier, record(cashier, "fees.assess", { feeStructureId: "fee_x" }));
+    applyDenied(state, cashier, record(cashier, "fees.charge", { studentId: state.students[0].id, amount: 1000 }));
     applyDenied(state, cashier, record(cashier, "payment.verify", { paymentId: "pay_x" }));
     applyDenied(state, cashier, record(cashier, "payment.reverse", { paymentId: "pay_x", reason: "r" }));
     applyDenied(state, cashier, record(cashier, "expense.record", { amount: 1000, category: "general" }));
@@ -161,5 +162,56 @@ describe("privileged finance operations", () => {
     );
     expect(next.expenses).toHaveLength(1);
     expect(next.expenses[0].recordedByUserId).toBe(bursar.userId);
+  });
+});
+
+describe("owner-controlled fee structures", () => {
+  it("edits a fee structure in place instead of duplicating it", () => {
+    const { state, actor, record } = fixture();
+    const owner = actor("owner");
+
+    const created = apply(state, owner, record(owner, "fees.structure", { name: "Tuition", amount: 200000 }));
+    const structure = created.feeStructures[created.feeStructures.length - 1];
+
+    const edited = apply(
+      created,
+      owner,
+      record(owner, "fees.structure", { id: structure.id, name: "Tuition (revised)", amount: 250000 }),
+    );
+    const sameId = edited.feeStructures.filter((item) => item.id === structure.id);
+    expect(sameId).toHaveLength(1);
+    expect(sameId[0]).toMatchObject({ name: "Tuition (revised)", amount: 250000 });
+  });
+
+  it("never bills the same student twice for the same structure", () => {
+    const { state, actor, record } = fixture();
+    const owner = actor("owner");
+
+    const created = apply(state, owner, record(owner, "fees.structure", { name: "Meals", amount: 50000 }));
+    const structure = created.feeStructures[created.feeStructures.length - 1];
+
+    const posted = apply(created, owner, record(owner, "fees.assess", { feeStructureId: structure.id }));
+    expect(posted.charges.length).toBeGreaterThan(created.charges.length);
+
+    const replay = applyMutation(posted, owner, record(owner, "fees.assess", { feeStructureId: structure.id }));
+    expect(replay).toMatchObject({ ok: true, warning: "Every student in that group is already charged." });
+    if (!replay.ok) throw new Error(replay.message);
+    expect(replay.state.charges).toHaveLength(posted.charges.length);
+  });
+
+  it("charges one student without touching anyone else", () => {
+    const { state, actor, record } = fixture();
+    const owner = actor("owner");
+    const studentId = state.students[0].id;
+    const othersBefore = state.charges.filter((item) => item.studentId !== studentId).length;
+
+    const next = apply(
+      state,
+      owner,
+      record(owner, "fees.charge", { studentId, amount: 15000, description: "Boarding fee" }),
+    );
+    expect(next.charges).toHaveLength(state.charges.length + 1);
+    expect(next.charges[next.charges.length - 1]).toMatchObject({ studentId, amount: 15000, description: "Boarding fee" });
+    expect(next.charges.filter((item) => item.studentId !== studentId)).toHaveLength(othersBefore);
   });
 });

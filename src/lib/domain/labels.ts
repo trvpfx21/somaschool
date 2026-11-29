@@ -69,6 +69,7 @@ const MUTATION_LABELS: Record<string, string> = {
   "conflict.resolve": "Conflict resolved",
   "expense.record": "Expense recorded",
   "fees.assess": "Fees assessed",
+  "fees.charge": "Fee charged to a student",
   "fees.structure": "Fee structure saved",
   "grading.save": "Grading scale saved",
   "marks.saveDraft": "Marks saved",

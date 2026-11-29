@@ -14,8 +14,10 @@ import {
   CircleCheck,
   CircleX,
   Loader2,
+  Pencil,
   Plus,
   RotateCcw,
+  UserPlus,
   Wallet,
 } from "lucide-react";
 import { useApp } from "@/lib/client/app-data";
@@ -30,7 +32,7 @@ import {
 import { financeSummary } from "@/lib/domain/reporting";
 import { sortedClasses } from "@/lib/domain/classes";
 import { paymentStatusLabel } from "@/lib/domain/labels";
-import type { PaymentStatus } from "@/lib/domain/types";
+import type { FeeStructure, PaymentStatus } from "@/lib/domain/types";
 import { validateFinancialRecords } from "@/lib/domain/reasoning/financial-validator";
 import { PageHeader, EmptyState } from "@/components/shell/page-header";
 import { FormSelect } from "@/components/shell/form-select";
@@ -61,6 +63,8 @@ export default function FeesPage() {
   const { state, actor, enqueue, sync } = useApp();
   const [recordOpen, setRecordOpen] = useState(false);
   const [structureOpen, setStructureOpen] = useState(false);
+  const [editStructure, setEditStructure] = useState<FeeStructure | null>(null);
+  const [chargeOpen, setChargeOpen] = useState(false);
   const [expenseOpen, setExpenseOpen] = useState(false);
 
   const canConfigure = canConfigureFees(actor.role);
@@ -306,11 +310,18 @@ export default function FeesPage() {
 
         {canConfigure && (
           <TabsContent value="structures">
-            <div className="mb-3">
+            <div className="mb-3 flex flex-wrap gap-2">
               <Button size="sm" onClick={() => setStructureOpen(true)}>
                 <Plus /> New fee structure
               </Button>
+              <Button size="sm" variant="outline" onClick={() => setChargeOpen(true)}>
+                <UserPlus /> Charge one student
+              </Button>
             </div>
+            <p className="mb-3 text-xs text-muted-foreground">
+              A structure can bill the whole school, one class, or one academic year. Edit it in place, deactivate it
+              when it no longer applies, or post a one-off charge to a single student.
+            </p>
             {state.feeStructures.length === 0 ? (
               <EmptyState title="No fee structures" hint="Create a structure, then post it as charges to students." />
             ) : (
@@ -319,9 +330,10 @@ export default function FeesPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Name</TableHead>
-                      <TableHead>Class</TableHead>
-                      <TableHead>Term</TableHead>
+                      <TableHead>Applies to</TableHead>
+                      <TableHead>Year · term</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
+                      <TableHead>Status</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -329,26 +341,66 @@ export default function FeesPage() {
                     {state.feeStructures.map((structure) => {
                       const schoolClass = state.classes.find((item) => item.id === structure.classId);
                       const term = state.terms.find((item) => item.id === structure.termId);
+                      const year = state.academicYears.find((item) => item.id === structure.academicYearId);
+                      const scope = schoolClass ? schoolClass.name : "All classes";
                       return (
                         <TableRow key={structure.id}>
                           <TableCell className="font-medium">{structure.name}</TableCell>
-                          <TableCell>{schoolClass?.name ?? "All classes"}</TableCell>
-                          <TableCell className="text-muted-foreground">{term?.name ?? "—"}</TableCell>
+                          <TableCell>{scope}</TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {[year?.name, term?.name].filter(Boolean).join(" · ") || "—"}
+                          </TableCell>
                           <TableCell className="text-right tabular-nums">{formatUgx(structure.amount)}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className={structure.active ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>
+                              {structure.active ? "Active" : "Inactive"}
+                            </Badge>
+                          </TableCell>
                           <TableCell className="text-right">
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              onClick={() => {
-                                if (window.confirm(`Post ${formatUgx(structure.amount)} charges for "${structure.name}" to every current student?`)) {
-                                  void enqueue({ type: "fees.assess", payload: { feeStructureId: structure.id } }).then(() =>
-                                    toast.success("Charges posted."),
+                            <div className="flex justify-end gap-1.5">
+                              <Button size="xs" variant="ghost" aria-label={`Edit ${structure.name}`} onClick={() => setEditStructure(structure)}>
+                                <Pencil /> Edit
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                disabled={!structure.active}
+                                onClick={() => {
+                                  const target = structure.classId
+                                    ? `the current students in ${scope}`
+                                    : "every current student";
+                                  if (window.confirm(`Post ${formatUgx(structure.amount)} charges for "${structure.name}" to ${target}?`)) {
+                                    void enqueue({ type: "fees.assess", payload: { feeStructureId: structure.id } }).then(() =>
+                                      toast.success("Charges posted. Students already billed for this structure are skipped."),
+                                    );
+                                  }
+                                }}
+                              >
+                                Post charges
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                onClick={() => {
+                                  void enqueue({
+                                    type: "fees.structure",
+                                    payload: {
+                                      id: structure.id,
+                                      name: structure.name,
+                                      classId: structure.classId,
+                                      academicYearId: structure.academicYearId,
+                                      termId: structure.termId,
+                                      amount: structure.amount,
+                                      active: !structure.active,
+                                    },
+                                  }).then(() =>
+                                    toast.success(structure.active ? "Fee structure deactivated." : "Fee structure reactivated."),
                                   );
-                                }
-                              }}
-                            >
-                              Post charges
-                            </Button>
+                                }}
+                              >
+                                {structure.active ? "Deactivate" : "Activate"}
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       );
@@ -403,6 +455,8 @@ export default function FeesPage() {
         <RecordPaymentDialog onClose={() => setRecordOpen(false)} onRecord={(input) => void recordPayment(input)} />
       )}
       {structureOpen && <StructureDialog onClose={() => setStructureOpen(false)} />}
+      {editStructure && <StructureDialog structure={editStructure} onClose={() => setEditStructure(null)} />}
+      {chargeOpen && <StudentChargeDialog onClose={() => setChargeOpen(false)} />}
       {expenseOpen && <ExpenseDialog onClose={() => setExpenseOpen(false)} />}
     </div>
   );
@@ -491,12 +545,19 @@ function RecordPaymentDialog({
   );
 }
 
-function StructureDialog({ onClose }: { onClose: () => void }) {
+function StructureDialog({ structure, onClose }: { structure?: FeeStructure; onClose: () => void }) {
   const { state, enqueue } = useApp();
-  const [form, setForm] = useState({ name: "", classId: "", termId: state?.school.termId ?? "", amount: "" });
+  const [form, setForm] = useState({
+    name: structure?.name ?? "",
+    classId: structure?.classId ?? "",
+    academicYearId: structure?.academicYearId ?? state?.school.academicYearId ?? "",
+    termId: structure?.termId ?? state?.school.termId ?? "",
+    amount: structure ? String(structure.amount) : "",
+  });
   const [saving, setSaving] = useState(false);
 
   if (!state) return null;
+  const yearTerms = state.terms.filter((item) => !form.academicYearId || item.academicYearId === form.academicYearId);
 
   const submit = async () => {
     const amount = Number(form.amount);
@@ -509,14 +570,16 @@ function StructureDialog({ onClose }: { onClose: () => void }) {
       await enqueue({
         type: "fees.structure",
         payload: {
+          id: structure?.id,
           name: form.name,
           classId: form.classId || undefined,
-          termId: form.termId,
+          academicYearId: form.academicYearId || state.school.academicYearId,
+          termId: form.termId || state.school.termId,
           amount,
-          academicYearId: state.school.academicYearId,
+          active: structure?.active ?? true,
         },
       });
-      toast.success("Fee structure saved.");
+      toast.success(structure ? "Fee structure updated." : "Fee structure saved.");
       onClose();
     } finally {
       setSaving(false);
@@ -527,8 +590,11 @@ function StructureDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New fee structure</DialogTitle>
-          <DialogDescription>Leave the class empty to apply it to every class.</DialogDescription>
+          <DialogTitle>{structure ? "Edit fee structure" : "New fee structure"}</DialogTitle>
+          <DialogDescription>
+            Leave the class empty to bill every class. Charges already posted keep their original amount — an edit
+            applies to the next posting.
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           <div className="grid gap-1.5">
@@ -545,14 +611,39 @@ function StructureDialog({ onClose }: { onClose: () => void }) {
                 .map((item) => ({ value: item.id, label: item.name }))}
               placeholder="All classes"
             />
+            {form.classId ? (
+              <button
+                type="button"
+                className="justify-self-start text-xs font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                onClick={() => setForm({ ...form, classId: "" })}
+              >
+                Apply to every class instead
+              </button>
+            ) : null}
           </div>
-          <div className="grid gap-1.5">
-            <Label>Term</Label>
-            <FormSelect
-              value={form.termId}
-              onValueChange={(value) => setForm({ ...form, termId: value })}
-              options={state.terms.map((item) => ({ value: item.id, label: item.name }))}
-            />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label>Academic year</Label>
+              <FormSelect
+                value={form.academicYearId}
+                onValueChange={(value) => {
+                  const firstTerm = state.terms.find((item) => item.academicYearId === value);
+                  setForm({ ...form, academicYearId: value, termId: firstTerm?.id ?? "" });
+                }}
+                options={state.academicYears.map((item) => ({ value: item.id, label: item.name }))}
+                placeholder="Current year"
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Term</Label>
+              <FormSelect
+                value={form.termId}
+                onValueChange={(value) => setForm({ ...form, termId: value })}
+                options={yearTerms.map((item) => ({ value: item.id, label: item.name }))}
+                placeholder="—"
+                disabled={!yearTerms.length}
+              />
+            </div>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="fee-amount">Amount (UGX)</Label>
@@ -562,7 +653,86 @@ function StructureDialog({ onClose }: { onClose: () => void }) {
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={() => void submit()} disabled={saving}>
-            {saving ? <Loader2 className="size-4 animate-spin" /> : null} Save structure
+            {saving ? <Loader2 className="size-4 animate-spin" /> : null} {structure ? "Save changes" : "Save structure"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** A one-off charge for one student: a boarding fee, a fine, a replacement
+ * book — anything that must not be billed to the whole class. */
+function StudentChargeDialog({ onClose }: { onClose: () => void }) {
+  const { state, enqueue } = useApp();
+  const [form, setForm] = useState({ studentId: "", amount: "", description: "" });
+  const [saving, setSaving] = useState(false);
+
+  if (!state) return null;
+  const selected = state.students.find((item) => item.id === form.studentId);
+  const balance = selected ? studentBalance(state.charges, state.payments, selected.id) : null;
+
+  const submit = async () => {
+    const amount = Number(form.amount);
+    if (!form.studentId || Number.isNaN(amount) || amount <= 0) {
+      toast.error("Choose a student and enter a positive amount.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await enqueue({
+        type: "fees.charge",
+        payload: {
+          studentId: form.studentId,
+          amount,
+          description: form.description.trim() || undefined,
+        },
+      });
+      toast.success("Charge posted to the student.");
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Charge one student</DialogTitle>
+          <DialogDescription>
+            A single-student charge is added to their balance only — no other student is billed.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <div className="grid gap-1.5">
+            <Label>Student</Label>
+            <FormSelect
+              value={form.studentId}
+              onValueChange={(value) => setForm({ ...form, studentId: value })}
+              options={state.students.map((item) => ({
+                value: item.id,
+                label: `${item.firstName} ${item.lastName} (${item.admissionNumber})`,
+              }))}
+              placeholder="Select student…"
+            />
+            {balance !== null && (
+              <p className="text-xs text-muted-foreground">Current balance: {formatUgx(balance)}</p>
+            )}
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="chg-amount">Amount (UGX)</Label>
+            <Input id="chg-amount" type="number" min={1} value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="chg-desc">Description</Label>
+            <Input id="chg-desc" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="e.g. Boarding fee, replacement book" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={() => void submit()} disabled={saving}>
+            {saving ? <Loader2 className="size-4 animate-spin" /> : null} Post charge
           </Button>
         </DialogFooter>
       </DialogContent>
