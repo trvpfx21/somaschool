@@ -1,11 +1,10 @@
-import { randomBytes } from "crypto";
 import { NextResponse } from "next/server";
 import { applyMutation } from "@/lib/domain/engine";
 import { createId } from "@/lib/domain/ids";
 import { canManageStudentAccounts } from "@/lib/domain/permissions";
 import type { MutationRecord } from "@/lib/domain/types";
 import { mergeUsers, withStore } from "@/lib/server/store";
-import { hashPassword } from "@/lib/server/passwords";
+import { hashPassword, randomToken } from "@/lib/server/passwords";
 import { publicState } from "@/lib/server/public-state";
 import { getActor } from "@/lib/server/session";
 
@@ -31,7 +30,7 @@ export async function POST(request: Request) {
   const studentId = String(body.studentId ?? "");
   if (!studentId) return NextResponse.json({ error: "Choose a student." }, { status: 400 });
 
-  const temporaryPassword = action === "create" || action === "reset" ? randomBytes(9).toString("base64url") : null;
+  const temporaryPassword = action === "create" || action === "reset" ? randomToken() : null;
   const passwordHash = temporaryPassword ? await hashPassword(temporaryPassword) : undefined;
 
   const result = await withStore(async (store) => {

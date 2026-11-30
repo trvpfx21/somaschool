@@ -1,20 +1,42 @@
-import { mkdir, readFile, unlink, writeFile } from "fs/promises";
-import path from "path";
+import { cloudflareFiles } from "./cloudflare";
+import { nodeRequire } from "./node-runtime";
 import { getPostgresPool } from "./postgres-store";
 
 /**
  * Digital Library file storage
  * ----------------------------
- * Documents live outside the JSON store and outside `public/`: a library file
- * is never served by the static asset handler, and its name is a random key, so
+ * Documents live outside the store and outside `public/`: a library file is
+ * never served by the static asset handler, and its name is a random key, so
  * there is no URL a person could guess. The only way to read one is the
  * permission-checked download route.
  *
- * With DATABASE_URL set the bytes live in Postgres, next to the metadata that
- * refers to them, so every app process can serve every upload. Without it they
- * stay under `.data/library`, where only the writing process can find them.
+ * Backends, in the order they are tried:
+ *  - Cloudflare R2 (`FILES` binding) in the deployed app, so every isolate can
+ *    serve every upload.
+ *  - Postgres (`somaschool_library_files`) when DATABASE_URL is set, next to
+ *    the metadata that refers to it.
+ *  - `.data/library` on disk for a local checkout, where only the writing
+ *    process can find them.
  */
-const ROOT = path.join(process.cwd(), ".data", "library");
+type FsPromises = typeof import("fs/promises");
+type NodePath = typeof import("path");
+
+let fsModule: FsPromises | null = null;
+let pathModule: NodePath | null = null;
+
+function fs() {
+  fsModule ??= nodeRequire<FsPromises>("fs/promises");
+  return fsModule;
+}
+
+function nodePath() {
+  pathModule ??= nodeRequire<NodePath>("path");
+  return pathModule;
+}
+
+function diskRoot() {
+  return nodePath().join(process.cwd(), ".data", "library");
+}
 
 const SAFE_KEY = /^[a-z0-9][a-z0-9_-]*\.[a-z0-9]{2,8}$/i;
 
@@ -22,10 +44,17 @@ export function isSafeLibraryKey(key: string) {
   return SAFE_KEY.test(key);
 }
 
+function safeSchool(schoolId: string) {
+  return schoolId.replace(/[^a-zA-Z0-9_-]/g, "");
+}
+
 function resolvePath(schoolId: string, key: string) {
   if (!isSafeLibraryKey(key)) throw new Error("Invalid library storage key.");
-  const safeSchool = schoolId.replace(/[^a-zA-Z0-9_-]/g, "");
-  return path.join(ROOT, safeSchool, key);
+  return nodePath().join(diskRoot(), safeSchool(schoolId), key);
+}
+
+function objectKey(schoolId: string, key: string) {
+  return `${safeSchool(schoolId)}/${key}`;
 }
 
 function usingPostgres() {
@@ -55,24 +84,40 @@ function ensureTable() {
 
 export async function saveLibraryFile(schoolId: string, key: string, bytes: Buffer) {
   // Validates the key before anything is written, whatever the backend.
-  const target = resolvePath(schoolId, key);
-  if (!usingPostgres()) {
-    await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, bytes);
+  if (!isSafeLibraryKey(key)) throw new Error("Invalid library storage key.");
+
+  const bucket = await cloudflareFiles();
+  if (bucket) {
+    await bucket.put(objectKey(schoolId, key), bytes);
     return key;
   }
-  await ensureTable();
-  await getPostgresPool().query(
-    `INSERT INTO somaschool_library_files (school_id, storage_key, bytes)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (school_id, storage_key) DO UPDATE SET bytes = EXCLUDED.bytes, updated_at = now()`,
-    [schoolId, key, bytes],
-  );
+
+  if (usingPostgres()) {
+    await ensureTable();
+    await getPostgresPool().query(
+      `INSERT INTO somaschool_library_files (school_id, storage_key, bytes)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (school_id, storage_key) DO UPDATE SET bytes = EXCLUDED.bytes, updated_at = now()`,
+      [schoolId, key, bytes],
+    );
+    return key;
+  }
+
+  const target = resolvePath(schoolId, key);
+  await fs().mkdir(nodePath().dirname(target), { recursive: true });
+  await fs().writeFile(target, bytes);
   return key;
 }
 
 export async function readLibraryFile(schoolId: string, key: string): Promise<Buffer | null> {
   if (!isSafeLibraryKey(key)) return null;
+
+  const bucket = await cloudflareFiles();
+  if (bucket) {
+    const object = await bucket.get(objectKey(schoolId, key));
+    return object ? Buffer.from(await object.arrayBuffer()) : null;
+  }
+
   if (usingPostgres()) {
     await ensureTable();
     const { rows } = await getPostgresPool().query<{ bytes: Buffer }>(
@@ -83,13 +128,21 @@ export async function readLibraryFile(schoolId: string, key: string): Promise<Bu
     // Files uploaded before the switch to Postgres are still on disk.
   }
   try {
-    return await readFile(resolvePath(schoolId, key));
+    return await fs().readFile(resolvePath(schoolId, key));
   } catch {
     return null;
   }
 }
 
 export async function deleteLibraryFile(schoolId: string, key: string) {
+  if (!isSafeLibraryKey(key)) return;
+
+  const bucket = await cloudflareFiles();
+  if (bucket) {
+    await bucket.delete(objectKey(schoolId, key));
+    return;
+  }
+
   if (usingPostgres()) {
     await ensureTable();
     await getPostgresPool().query(
@@ -98,7 +151,7 @@ export async function deleteLibraryFile(schoolId: string, key: string) {
     );
   }
   try {
-    await unlink(resolvePath(schoolId, key));
+    await fs().unlink(resolvePath(schoolId, key));
   } catch {
     // Already gone (or never written) — the metadata removal still stands.
   }

@@ -17,7 +17,8 @@ configuration, so the product can be rebranded and offered to multiple schools.
   offline queue
 - **Offline-first client** — IndexedDB-backed mutation queue and per-sheet drafts
   (`src/lib/client/`), HTTP sync through `POST /api/sync`
-- **Storage** — Postgres when `DATABASE_URL` is set, otherwise the JSON file at
+- **Storage** — Cloudflare D1 when running as a Worker, Postgres when
+  `DATABASE_URL` is set, otherwise the JSON file at
   `.data/authoritative-store.json` (single process; see *Storage*)
 - **PWA** — manifest, service worker, generated icons, `/offline` fallback
 
@@ -101,7 +102,8 @@ Persistence sits behind one interface — `withStore` in
 | `DATABASE_URL` | Backend | Use |
 | --- | --- | --- |
 | unset | `.data/authoritative-store.json` | Local development, one process |
-| set | Postgres (`somaschool_documents`, `somaschool_library_files`) | Anything with more than one server process |
+| set | Postgres (`somaschool_documents`, `somaschool_library_files`) | A Node server with more than one process |
+| (D1 binding) | Cloudflare D1 (`somaschool_documents`, `somaschool_meta`) | The deployed Worker |
 
 On Postgres every app process reads and writes the same database, and each
 read-modify-write cycle takes a transaction-scoped advisory lock, so two servers
@@ -119,6 +121,32 @@ npm start
 database that already holds documents unless you pass `--overwrite`. Tables are
 created on first use, so there is no separate migration step. Without
 `DATABASE_URL` the app keeps using the JSON file exactly as before.
+
+### Cloudflare Workers (D1 + R2)
+
+The deployed build runs the same routes on `workerd` through the OpenNext
+adapter, so the Node-only pieces are chosen at runtime instead of being imported
+into the Worker bundle:
+
+- Store: D1 (`DB` binding), still one row per record. D1 has no advisory locks,
+  so each write is one atomic batch that bumps a version row only if it still
+  matches the version that was read; a batch that loses the race is rolled back
+  and retried.
+- Digital Library files: R2 (`FILES` binding), behind the same
+  permission-checked download route — the bucket is never public.
+- Passwords: PBKDF2-SHA256 through Web Crypto (Workers has no `scrypt`). Hashes
+  carry a `pbkdf2:<iterations>:<salt>:<key>` prefix; older `salt:hash` scrypt
+  records are still verified on Node, where `scrypt` exists.
+
+```bash
+npx wrangler dev --config freebuff.wrangler.jsonc --port 8788   # local D1 + R2
+```
+
+Deployment runs through Freebuff Sites (`sites_prepare_next`, then
+`sites_deploy`); `freebuff.wrangler.jsonc` and `freebuff.open-next.config.ts`
+are generated and should not be edited by hand. On a fresh database the first
+sign-up creates the owner account, and `POST /api/demo` as that owner loads the
+demonstration records.
 
 ## Testing
 

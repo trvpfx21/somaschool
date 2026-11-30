@@ -46,3 +46,6 @@ __pycache__/
 *.pyc
 .venv/
 *.log
+/freebuff-sites-build/
+/.open-next/
+/.wrangler/

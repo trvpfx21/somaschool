@@ -1,11 +1,24 @@
-import { Pool, type PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { SchoolState, UserAccount } from "@/lib/domain/types";
+import { nodeRequire } from "./node-runtime";
 import {
   emptyStore,
   normalizeStore,
   type GlobalStore,
   type StoredSession,
 } from "./store-shape";
+
+type PgDriver = typeof import("pg");
+
+/**
+ * `pg` only exists on Node. Loading it by name keeps it out of the Cloudflare
+ * Worker bundle, where this module is still reachable but never selected.
+ */
+let driverModule: PgDriver | null = null;
+function driver() {
+  driverModule ??= nodeRequire<PgDriver>("pg");
+  return driverModule;
+}
 
 const DEFAULT_TABLE = "somaschool_documents";
 
@@ -45,10 +58,13 @@ function schemaSql(table: string) {
 const shared = globalThis as typeof globalThis & { __somaschoolPgPool?: Pool };
 
 function defaultPool(): Pool {
-  shared.__somaschoolPgPool ??= new Pool({
-    connectionString: process.env.DATABASE_URL,
-    max: Number(process.env.SOMASCHOOL_PG_POOL ?? 10),
-  });
+  if (!shared.__somaschoolPgPool) {
+    const { Pool: PgPool } = driver();
+    shared.__somaschoolPgPool = new PgPool({
+      connectionString: process.env.DATABASE_URL,
+      max: Number(process.env.SOMASCHOOL_PG_POOL ?? 10),
+    });
+  }
   return shared.__somaschoolPgPool;
 }
 

@@ -1,9 +1,31 @@
-import { mkdir, readFile, writeFile } from "fs/promises";
-import path from "path";
+import { nodeRequire } from "./node-runtime";
 import { emptyStore, normalizeStore, type GlobalStore } from "./store-shape";
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const STORE_FILE = path.join(DATA_DIR, "authoritative-store.json");
+type FsPromises = typeof import("fs/promises");
+type NodePath = typeof import("path");
+
+// `fs` and `path` only exist on Node, and a Cloudflare Worker build must never
+// resolve them, so they are loaded by name at call time (see node-runtime.ts).
+let fsModule: FsPromises | null = null;
+let pathModule: NodePath | null = null;
+
+function fs() {
+  fsModule ??= nodeRequire<FsPromises>("fs/promises");
+  return fsModule;
+}
+
+function nodePath() {
+  pathModule ??= nodeRequire<NodePath>("path");
+  return pathModule;
+}
+
+function dataDir() {
+  return nodePath().join(process.cwd(), ".data");
+}
+
+function storeFile() {
+  return nodePath().join(dataDir(), "authoritative-store.json");
+}
 
 /**
  * The original single-process backend: the whole store in one JSON file.
@@ -15,8 +37,8 @@ const STORE_FILE = path.join(DATA_DIR, "authoritative-store.json");
  * vice versa.
  *
  * Two server processes sharing this directory still race (last writer wins),
- * which is why production sets DATABASE_URL and uses `postgres-store.ts`. A
- * local checkout with no DATABASE_URL keeps working on this file.
+ * which is why production sets DATABASE_URL (Postgres) or runs on Cloudflare
+ * (D1). A local checkout with neither keeps working on this file.
  */
 const shared = globalThis as typeof globalThis & {
   __somaschoolStore?: { value: GlobalStore | null };
@@ -36,7 +58,7 @@ export function createFileStore() {
   async function readStore(): Promise<GlobalStore> {
     if (memory.value) return normalizeStore(memory.value);
     try {
-      const raw = await readFile(STORE_FILE, "utf8");
+      const raw = await fs().readFile(storeFile(), "utf8");
       memory.value = normalizeStore(JSON.parse(raw) as GlobalStore);
       return memory.value;
     } catch {
@@ -46,8 +68,8 @@ export function createFileStore() {
   }
 
   async function writeStore(store: GlobalStore) {
-    await mkdir(DATA_DIR, { recursive: true });
-    await writeFile(STORE_FILE, JSON.stringify(store, null, 2), "utf8");
+    await fs().mkdir(dataDir(), { recursive: true });
+    await fs().writeFile(storeFile(), JSON.stringify(store, null, 2), "utf8");
     memory.value = store;
   }
 

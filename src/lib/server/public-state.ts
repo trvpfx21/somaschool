@@ -1,6 +1,7 @@
 import { branchScope } from "@/lib/domain/branch";
 import { libraryForStaff, libraryForStudent } from "@/lib/domain/library";
 import type { Actor, SchoolState } from "@/lib/domain/types";
+import { storageBackend } from "./store";
 
 /**
  * The ONLY shape a browser is ever given. Everything a role must not see is
@@ -203,13 +204,18 @@ function staffState(state: SchoolState, actor: Actor) {
     auditLogs: ["owner", "headteacher", "dos", "bursar"].includes(actor.role) ? state.auditLogs : [],
     notifications: state.notifications.filter((item) => item.userId === actor.userId),
     conflicts: state.conflicts.filter((item) => !item.resolved),
-    backend: process.env.DATABASE_URL
-      ? "postgres"
-      : process.env.NEXT_PUBLIC_SUPABASE_URL
-        ? "supabase"
-        : "development-file-store",
+    backend: storageBackendLabel(),
     powersyncConfigured: Boolean(process.env.NEXT_PUBLIC_POWERSYNC_URL),
   };
+}
+
+/** Human-readable storage label for the settings and health screens. */
+function storageBackendLabel() {
+  const kind = storageBackend();
+  if (kind === "cloudflare-d1") return "cloudflare-d1";
+  if (kind === "postgres") return "postgres";
+  if (process.env.NEXT_PUBLIC_SUPABASE_URL) return "supabase";
+  return "development-file-store";
 }
 
 /**

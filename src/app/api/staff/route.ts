@@ -1,11 +1,10 @@
-import { randomBytes } from "crypto";
 import { NextResponse } from "next/server";
 import { applyMutation } from "@/lib/domain/engine";
 import { createId } from "@/lib/domain/ids";
 import { canManageStaff, canManageTeachers, DOS_PROVISIONABLE_ROLES } from "@/lib/domain/permissions";
 import type { MutationRecord, Role } from "@/lib/domain/types";
 import { mergeUsers, withStore } from "@/lib/server/store";
-import { hashPassword } from "@/lib/server/passwords";
+import { hashPassword, randomToken } from "@/lib/server/passwords";
 import { publicState } from "@/lib/server/public-state";
 import { getActor } from "@/lib/server/session";
 
@@ -28,7 +27,7 @@ export async function POST(request: Request) {
       { status: 403 },
     );
   }
-  const temporaryPassword = randomBytes(9).toString("base64url");
+  const temporaryPassword = randomToken();
 
   const result = await withStore(async (store) => {
     const state = store.schools[actor.schoolId];
