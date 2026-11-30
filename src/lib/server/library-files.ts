@@ -1,5 +1,6 @@
 import { mkdir, readFile, unlink, writeFile } from "fs/promises";
 import path from "path";
+import { getPostgresPool } from "./postgres-store";
 
 /**
  * Digital Library file storage
@@ -8,6 +9,10 @@ import path from "path";
  * is never served by the static asset handler, and its name is a random key, so
  * there is no URL a person could guess. The only way to read one is the
  * permission-checked download route.
+ *
+ * With DATABASE_URL set the bytes live in Postgres, next to the metadata that
+ * refers to them, so every app process can serve every upload. Without it they
+ * stay under `.data/library`, where only the writing process can find them.
  */
 const ROOT = path.join(process.cwd(), ".data", "library");
 
@@ -23,14 +28,60 @@ function resolvePath(schoolId: string, key: string) {
   return path.join(ROOT, safeSchool, key);
 }
 
+function usingPostgres() {
+  return Boolean(process.env.DATABASE_URL);
+}
+
+let tableReady: Promise<void> | null = null;
+
+function ensureTable() {
+  tableReady ??= getPostgresPool()
+    .query(
+      `CREATE TABLE IF NOT EXISTS somaschool_library_files (
+        school_id text NOT NULL,
+        storage_key text NOT NULL,
+        bytes bytea NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (school_id, storage_key)
+      )`,
+    )
+    .then(() => undefined)
+    .catch((error) => {
+      tableReady = null;
+      throw error;
+    });
+  return tableReady;
+}
+
 export async function saveLibraryFile(schoolId: string, key: string, bytes: Buffer) {
+  // Validates the key before anything is written, whatever the backend.
   const target = resolvePath(schoolId, key);
-  await mkdir(path.dirname(target), { recursive: true });
-  await writeFile(target, bytes);
+  if (!usingPostgres()) {
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, bytes);
+    return key;
+  }
+  await ensureTable();
+  await getPostgresPool().query(
+    `INSERT INTO somaschool_library_files (school_id, storage_key, bytes)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (school_id, storage_key) DO UPDATE SET bytes = EXCLUDED.bytes, updated_at = now()`,
+    [schoolId, key, bytes],
+  );
   return key;
 }
 
 export async function readLibraryFile(schoolId: string, key: string): Promise<Buffer | null> {
+  if (!isSafeLibraryKey(key)) return null;
+  if (usingPostgres()) {
+    await ensureTable();
+    const { rows } = await getPostgresPool().query<{ bytes: Buffer }>(
+      `SELECT bytes FROM somaschool_library_files WHERE school_id = $1 AND storage_key = $2`,
+      [schoolId, key],
+    );
+    if (rows[0]) return rows[0].bytes;
+    // Files uploaded before the switch to Postgres are still on disk.
+  }
   try {
     return await readFile(resolvePath(schoolId, key));
   } catch {
@@ -39,6 +90,13 @@ export async function readLibraryFile(schoolId: string, key: string): Promise<Bu
 }
 
 export async function deleteLibraryFile(schoolId: string, key: string) {
+  if (usingPostgres()) {
+    await ensureTable();
+    await getPostgresPool().query(
+      `DELETE FROM somaschool_library_files WHERE school_id = $1 AND storage_key = $2`,
+      [schoolId, key],
+    );
+  }
   try {
     await unlink(resolvePath(schoolId, key));
   } catch {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { demonstrationState } from "@/lib/domain/seed";
-import { withStore } from "@/lib/server/file-store";
+import { withStore } from "@/lib/server/store";
 import { publicState } from "@/lib/server/public-state";
 import { getActor } from "@/lib/server/session";
 

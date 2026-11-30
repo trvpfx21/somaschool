@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { emptySchoolState } from "@/lib/domain/engine";
 import { DEFAULT_UGANDA_STYLE_SCALE } from "@/lib/domain/grading";
 import { createId, nowIso } from "@/lib/domain/ids";
-import { withStore } from "@/lib/server/file-store";
+import { withStore } from "@/lib/server/store";
 import { hashPassword } from "@/lib/server/passwords";
 import { createSession } from "@/lib/server/session";
 

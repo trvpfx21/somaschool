@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createId, nowIso } from "@/lib/domain/ids";
-import { withStore } from "@/lib/server/file-store";
+import { withStore } from "@/lib/server/store";
 import { hashPassword, verifyPassword } from "@/lib/server/passwords";
 import { getActor } from "@/lib/server/session";
 

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { createId } from "@/lib/domain/ids";
 import type { Actor } from "@/lib/domain/types";
-import { withStore } from "./file-store";
+import { withStore } from "./store";
 
 const COOKIE = "somaschool_session";
 

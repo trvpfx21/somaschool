@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { libraryForStaff, resourceVisibleToStudent } from "@/lib/domain/library";
 import { canManageLibrary } from "@/lib/domain/permissions";
-import { withStore } from "@/lib/server/file-store";
+import { withStore } from "@/lib/server/store";
 import { readLibraryFile } from "@/lib/server/library-files";
 import { getActor } from "@/lib/server/session";
 

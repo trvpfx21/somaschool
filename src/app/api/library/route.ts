@@ -4,7 +4,7 @@ import { createId } from "@/lib/domain/ids";
 import { libraryConfigOf } from "@/lib/domain/library";
 import { canUploadLibraryResources } from "@/lib/domain/permissions";
 import type { MutationRecord } from "@/lib/domain/types";
-import { withStore } from "@/lib/server/file-store";
+import { withStore } from "@/lib/server/store";
 import { deleteLibraryFile, extensionForContentType, saveLibraryFile, sniffContentType } from "@/lib/server/library-files";
 import { publicState } from "@/lib/server/public-state";
 import { getActor } from "@/lib/server/session";

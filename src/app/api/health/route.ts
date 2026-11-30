@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { supabaseConfigured } from "@/lib/server/file-store";
+import { supabaseConfigured } from "@/lib/server/store";
 
 export async function GET() {
   return NextResponse.json({

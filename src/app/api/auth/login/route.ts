@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { withStore } from "@/lib/server/file-store";
+import { withStore } from "@/lib/server/store";
 import { verifyPassword } from "@/lib/server/passwords";
 import { createSession } from "@/lib/server/session";
 

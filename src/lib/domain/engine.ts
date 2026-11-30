@@ -120,7 +120,7 @@ function notify(state: SchoolState, userId: string, title: string, body: string)
 /**
  * Generate the next human-readable number of `kind` and persist the advanced
  * counter in the same mutation, so two numbers can never share a value while
- * mutations are serialized (they are — see `file-store.ts`).
+ * mutations are serialized (they are — see `store.ts`).
  */
 function issueNumber(state: SchoolState, kind: "student" | "teacher", branchId?: string): string {
   const numbering = numberingFor(state);

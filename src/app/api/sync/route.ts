@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { applyMutation } from "@/lib/domain/engine";
 import type { MutationRecord } from "@/lib/domain/types";
-import { mergeUsers, withStore } from "@/lib/server/file-store";
+import { mergeUsers, withStore } from "@/lib/server/store";
 import { publicState } from "@/lib/server/public-state";
 import { getActor } from "@/lib/server/session";
 import { trackConflict } from "@/lib/server/sync-conflicts";

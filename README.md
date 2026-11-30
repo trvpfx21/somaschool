@@ -17,8 +17,8 @@ configuration, so the product can be rebranded and offered to multiple schools.
   offline queue
 - **Offline-first client** — IndexedDB-backed mutation queue and per-sheet drafts
   (`src/lib/client/`), HTTP sync through `POST /api/sync`
-- **Development data store** — JSON file at `.data/authoritative-store.json`
-  (single process; see *Limitations*)
+- **Storage** — Postgres when `DATABASE_URL` is set, otherwise the JSON file at
+  `.data/authoritative-store.json` (single process; see *Storage*)
 - **PWA** — manifest, service worker, generated icons, `/offline` fallback
 
 ## Getting started
@@ -41,9 +41,9 @@ No API keys or external services are required for local development.
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Reported as the `supabase` backend; **not implemented or tested in this build** |
 | `NEXT_PUBLIC_POWERSYNC_URL` | Reported as PowerSync configured; **not implemented or tested in this build** |
+| `DATABASE_URL` | PostgreSQL connection string; switches the store from the JSON file to Postgres (see *Storage*) |
 
-Without them the app runs entirely on the file store + HTTP queue, which is the
-configuration that is actually tested here.
+Without them the app runs on the file store + HTTP queue.
 
 ## Scripts
 
@@ -54,6 +54,7 @@ configuration that is actually tested here.
 | `npm start` | Serve the production build |
 | `npm test` | Vitest unit suite (engine security, finance idempotency, conflicts, reporting, offline queue) |
 | `npm run lint` | ESLint (flat config, react-hooks rules) |
+| `npm run db:import` | Copy `.data/authoritative-store.json` into the database in `DATABASE_URL` |
 | `npx tsc --noEmit` | Typecheck |
 | `node scripts/acceptance.mjs` | Live HTTP acceptance tests — run a server first, e.g. `npx next start -p 3001`, then `node scripts/acceptance.mjs` |
 
@@ -92,10 +93,37 @@ Permissions are enforced **in the engine on the server**, not just in the UI:
 Sensitive steps (approve/publish results, verify payments, staff changes) are
 marked *requires-online* and are never applied from a stale offline queue.
 
+## Storage
+
+Persistence sits behind one interface — `withStore` in
+`src/lib/server/store.ts` — with two interchangeable backends:
+
+| `DATABASE_URL` | Backend | Use |
+| --- | --- | --- |
+| unset | `.data/authoritative-store.json` | Local development, one process |
+| set | Postgres (`somaschool_documents`, `somaschool_library_files`) | Anything with more than one server process |
+
+On Postgres every app process reads and writes the same database, and each
+read-modify-write cycle takes a transaction-scoped advisory lock, so two servers
+can never overwrite each other's changes. Digital Library files move into
+Postgres as well, so any instance can serve an upload.
+
+```bash
+createdb somaschool
+export DATABASE_URL=postgres://postgres:secret@localhost:5432/somaschool
+npm run db:import   # copy .data/authoritative-store.json into Postgres
+npm start
+```
+
+`db:import` is idempotent (documents are upserted by id) and refuses to touch a
+database that already holds documents unless you pass `--overwrite`. Tables are
+created on first use, so there is no separate migration step. Without
+`DATABASE_URL` the app keeps using the JSON file exactly as before.
+
 ## Testing
 
 ```bash
-npm test                          # 40 unit tests
+npm test                          # unit tests (adds Postgres store tests when DATABASE_URL is set)
 npx next start -p 3001 &          # fresh production build
 node scripts/acceptance.mjs       # 52 HTTP checks: signup/login/logout,
                                   # teacher login with the temporary password,
@@ -112,8 +140,9 @@ dashboard renders.
 
 ## Limitations
 
-- The JSON file store is **single-process**; multi-instance hosting needs the
-  Supabase/Postgres path, which is not implemented or tested here.
+- The JSON file store is **single-process**: with no `DATABASE_URL` two server
+  processes race on `.data/authoritative-store.json`. Set `DATABASE_URL` for any
+  multi-process deployment (see *Storage*).
 - No email delivery: temporary passwords are shown once in the UI.
 - CSV import/export works; XLSX (`exceljs` is installed) is not implemented.
 - No login rate limiting yet.

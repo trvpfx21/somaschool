@@ -4,7 +4,7 @@ import { applyMutation } from "@/lib/domain/engine";
 import { createId } from "@/lib/domain/ids";
 import { canManageStudentAccounts } from "@/lib/domain/permissions";
 import type { MutationRecord } from "@/lib/domain/types";
-import { mergeUsers, withStore } from "@/lib/server/file-store";
+import { mergeUsers, withStore } from "@/lib/server/store";
 import { hashPassword } from "@/lib/server/passwords";
 import { publicState } from "@/lib/server/public-state";
 import { getActor } from "@/lib/server/session";

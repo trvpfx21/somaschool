@@ -161,13 +161,14 @@ Acceptance coverage highlights: unauthenticated access (401/307-to-`/login`), si
 - No login rate limiting or lockout.
 - Temporary password is displayed in-app (no email delivery integration).
 - `sameSite=lax` + JSON bodies; no explicit CSRF token (acceptable for same-site API usage, revisit for cross-site deployments).
-- The JSON file store has no row-level security; **single-process only** (multiple server instances sharing `.data/` race with last-writer-wins). Real multi-instance hosting requires the Supabase/Postgres path.
+- The JSON file store has no row-level security and is **single-process only** (multiple server instances sharing `.data/` race with last-writer-wins). Setting `DATABASE_URL` switches to the Postgres backend, which serializes writes with a transaction-scoped advisory lock and keeps library files in the database, so multiple processes are safe. Authorization remains enforced in the domain engine, not by row-level security in the database.
 
 ---
 
 ## 8. External requirements
 
 - **None for local development** — no API keys needed; the file store at `.data/authoritative-store.json` is created automatically.
+- **PostgreSQL** (optional, recommended beyond one process): set `DATABASE_URL` and run `npm run db:import` once to copy the JSON store in. Tables are created on first use.
 - Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) and PowerSync (`NEXT_PUBLIC_POWERSYNC_URL`) are referenced by the code but **not configured**; that path is untested and must not be considered working until implemented and tested against the live services.
 - Production HTTPS required for the `secure` cookie and service-worker install in real deployments.
 
@@ -175,13 +176,13 @@ Acceptance coverage highlights: unauthenticated access (401/307-to-`/login`), si
 
 ## 9. Remaining work
 
-1. **Supabase/PowerSync integration** (Postgres + row-level security + realtime sync) — currently file store + HTTP queue; env-driven switch exists only as a reporting label.
+1. **Supabase/PowerSync integration** (realtime sync + row-level security) — database persistence itself is done (Postgres backend behind `withStore`); PowerSync realtime sync and database-enforced row-level security are not implemented.
 2. **Change-password flow** — ✅ done (see §2F); accounts flagged `mustChangePassword` are gated until they replace the temporary password.
 3. **XLSX import/export** — `exceljs` installed, unused; CSV import/export works.
 4. **Editable staff/student records** (e.g. fix a typo'd email — currently impossible after creation).
 5. **Browser-level offline test** — queue persistence and upload are unit/HTTP tested; a scripted browser offline toggle (devtools) is not automated.
 6. **Email delivery** for invitations/receipts; login rate limiting.
-7. **Multi-instance deployment** support (real database) — see §7 and §2E.
+7. **Multi-instance deployment** — the Postgres backend removes the shared-file limitation; what remains is operational (TLS, backups, connection limits).
 
 ---
 

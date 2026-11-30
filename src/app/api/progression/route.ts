@@ -3,7 +3,7 @@ import { applyMutation } from "@/lib/domain/engine";
 import { createId } from "@/lib/domain/ids";
 import { canManageProgression } from "@/lib/domain/permissions";
 import type { MutationRecord } from "@/lib/domain/types";
-import { withStore } from "@/lib/server/file-store";
+import { withStore } from "@/lib/server/store";
 import { publicState } from "@/lib/server/public-state";
 import { getActor } from "@/lib/server/session";
 

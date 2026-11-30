@@ -7,7 +7,7 @@ import type { NumberingRule, RegistrationNumbering, SchoolState } from "./types"
  * immutable ids (`stu_…`, `usr_…`), so renumbering a student never touches a
  * single foreign key. Generation is safe in this application because all
  * mutations are applied one at a time inside the single serialized store queue
- * (see `file-store.ts`), and because every generation re-scans existing numbers
+ * (see `store.ts`), and because every generation re-scans existing numbers
  * so a stale `next` counter can never produce a duplicate.
  *
  * A school may either use the classic flag-driven layout or write its own

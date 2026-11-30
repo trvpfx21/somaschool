@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "db:import": "node scripts/import-store-to-postgres.mjs",
     "api:dev": "python -m uvicorn app.main:app --app-dir backend --port 8000",
     "api:test": "python -m unittest discover -s backend/tests -t backend"
   },
@@ -30,6 +31,7 @@
     "next": "16.4.2",
     "next-themes": "^0.4.6",
     "papaparse": "^5.7.0",
+    "pg": "^8.23.1",
     "radix-ui": "^1.8.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -47,6 +49,7 @@
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^20",
     "@types/papaparse": "^5.5.2",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/uuid": "^10.0.0",

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { publicState } from "@/lib/server/public-state";
 import { getActor } from "@/lib/server/session";
-import { withStore } from "@/lib/server/file-store";
+import { withStore } from "@/lib/server/store";
 
 export async function GET() {
   const actor = await getActor();

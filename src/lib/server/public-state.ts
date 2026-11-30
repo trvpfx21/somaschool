@@ -203,7 +203,11 @@ function staffState(state: SchoolState, actor: Actor) {
     auditLogs: ["owner", "headteacher", "dos", "bursar"].includes(actor.role) ? state.auditLogs : [],
     notifications: state.notifications.filter((item) => item.userId === actor.userId),
     conflicts: state.conflicts.filter((item) => !item.resolved),
-    backend: process.env.NEXT_PUBLIC_SUPABASE_URL ? "supabase" : "development-file-store",
+    backend: process.env.DATABASE_URL
+      ? "postgres"
+      : process.env.NEXT_PUBLIC_SUPABASE_URL
+        ? "supabase"
+        : "development-file-store",
     powersyncConfigured: Boolean(process.env.NEXT_PUBLIC_POWERSYNC_URL),
   };
 }
